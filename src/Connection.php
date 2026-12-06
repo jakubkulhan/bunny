@@ -178,8 +178,19 @@ final class Connection implements EventEmitterInterface
 
         $this->lastWrite = microtime(true);
         if (!$this->connection->write($data) && $awaitDrain) {
-            await(new Promise(function (callable $resolve): void {
-                $this->connection->once('drain', static fn () => $resolve(null));
+            // A closed socket emits neither 'drain' nor 'close' any more, so a wait on it would never end.
+            if (!$this->connection->isWritable()) {
+                throw new ClientException('Connection lost.');
+            }
+
+            await(new Promise(function (callable $resolve, callable $reject): void {
+                $onClose = static fn () => $reject(new ClientException('Connection lost.'));
+                $this->connection->once('close', $onClose);
+                // On close the socket drops every listener itself, so only 'drain' has one to remove.
+                $this->connection->once('drain', function () use ($resolve, $onClose): void {
+                    $this->connection->removeListener('close', $onClose);
+                    $resolve(null);
+                });
             }));
         }
     }

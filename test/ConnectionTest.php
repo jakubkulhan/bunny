@@ -27,6 +27,7 @@ use Throwable;
 use function React\Async\async;
 use function React\Async\await;
 use function base64_decode;
+use function count;
 use function substr_count;
 
 final class ConnectionTest extends TestCase
@@ -239,6 +240,56 @@ final class ConnectionTest extends TestCase
     {
         yield 'connected' => [true];
         yield 'disconnecting' => [false];
+    }
+
+    /**
+     * A full socket that closes never emits 'drain'. A publish waiting for it fails instead of hanging the fiber for
+     * good, or, outside a fiber, failing with an Error from react/async once the loop runs out of work.
+     */
+    public function testCloseRejectsAPendingDrainWait(): void
+    {
+        $socketConnection = new MockConnectionInterface(fullBuffer: true);
+        $connection = $this->createConnection($socketConnection);
+
+        $reason = null;
+        $connection->appendProtocolHeader();
+        async(static fn () => $connection->flushWriteBuffer())()->catch(static function (Throwable $error) use (&$reason): void {
+            $reason = $error;
+        });
+        $socketConnection->close();
+
+        self::assertInstanceOf(ClientException::class, $reason);
+        self::assertSame('Connection lost.', $reason->getMessage());
+    }
+
+    public function testFlushingToAClosedSocketFailsAtOnce(): void
+    {
+        $socketConnection = new MockConnectionInterface();
+        $connection = $this->createConnection($socketConnection);
+        $socketConnection->close();
+        $connection->appendProtocolHeader();
+
+        self::expectException(ClientException::class);
+        self::expectExceptionMessage('Connection lost.');
+
+        $connection->flushWriteBuffer();
+    }
+
+    public function testDrainedWaitLeavesNoListenersBehind(): void
+    {
+        $socketConnection = new MockConnectionInterface(fullBuffer: true);
+        $connection = $this->createConnection($socketConnection);
+        $listenersBefore = [count($socketConnection->listeners('drain')), count($socketConnection->listeners('close'))];
+
+        $connection->appendProtocolHeader();
+        $flushed = async(static fn () => $connection->flushWriteBuffer())();
+        $socketConnection->emit('drain');
+        await($flushed);
+
+        self::assertSame(
+            $listenersBefore,
+            [count($socketConnection->listeners('drain')), count($socketConnection->listeners('close'))],
+        );
     }
 
     public function testDisconnectCancelsHeartbeatTimer(): void

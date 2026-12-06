@@ -84,7 +84,7 @@ final class MockConnectionInterface implements ConnectionInterface {
      */
     public function isWritable()
     {
-        return true;
+        return !$this->closed;
     }
 
     /**
@@ -94,6 +94,11 @@ final class MockConnectionInterface implements ConnectionInterface {
      */
     public function write($data)
     {
+        // As a closed React stream does: the data is dropped.
+        if ($this->closed) {
+            return false;
+        }
+
         $this->buffer .= $data;
 
         return !$this->fullBuffer;
