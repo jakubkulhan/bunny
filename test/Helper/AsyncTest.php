@@ -215,11 +215,16 @@ class AsyncTest extends TestCase
     /** @param callable(): void $test */
     private function runInFiber(callable $test): void
     {
-        await(race([
-            async($test)(),
-            sleep(60)->then(static function (): void {
-                throw new RuntimeException('Test timed out after 60 seconds');
-            }),
-        ]));
+        $testPromise = async($test)();
+        $timeoutPromise = sleep(60)->then(static function (): void {
+            throw new RuntimeException('Test timed out after 60 seconds');
+        });
+
+        try {
+            await(race([$testPromise, $timeoutPromise]));
+        } finally {
+            $testPromise->cancel();
+            $timeoutPromise->cancel();
+        }
     }
 }
