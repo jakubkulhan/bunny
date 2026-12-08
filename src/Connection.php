@@ -96,6 +96,7 @@ final class Connection implements EventEmitterInterface
                         } else {
                             $frameHandler['promise']->reject($exception);
                         }
+
                         $frameInAwaitList = true;
                     }
                 }

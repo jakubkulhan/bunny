@@ -312,6 +312,7 @@ $connectionContent .= "                            \$channelCloseRejections[] = 
 $connectionContent .= "                        } else {\n";
 $connectionContent .= "                            \$frameHandler['promise']->reject(\$exception);\n";
 $connectionContent .= "                        }\n";
+$connectionContent .= "\n";
 $connectionContent .= "                        \$frameInAwaitList = true;\n";
 $connectionContent .= "                    }\n";
 $connectionContent .= "                }\n";
