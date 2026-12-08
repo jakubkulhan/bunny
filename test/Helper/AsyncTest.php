@@ -6,6 +6,7 @@ namespace Bunny\Test\Helper;
 
 use Bunny\Channel;
 use Bunny\Client;
+use Bunny\ClientInterface;
 use Bunny\Configuration;
 use Bunny\Helper;
 use Bunny\Helper\Async;
@@ -114,7 +115,7 @@ class AsyncTest extends TestCase
             self::assertTrue($client->isConnected());
 
             unset($subscription);
-            await(sleep(0.1));
+            $this->waitForDisconnect($client);
 
             self::assertFalse($client->isConnected());
         });
@@ -136,7 +137,7 @@ class AsyncTest extends TestCase
             $subscription->break();
 
             self::assertFalse(await($valid));
-            await(sleep(0.1));
+            $this->waitForDisconnect($client);
 
             self::assertFalse($client->isConnected());
         });
@@ -158,7 +159,7 @@ class AsyncTest extends TestCase
         }
 
         unset($subscription);
-        await(sleep(0.1));
+        $this->waitForDisconnect($client);
 
         self::assertFalse($client->isConnected());
     }
@@ -201,6 +202,14 @@ class AsyncTest extends TestCase
         self::assertTrue($c->isConnected());
         $c->disconnect();
         self::assertFalse($c->isConnected());
+    }
+
+    private function waitForDisconnect(ClientInterface $client): void
+    {
+        // The enclosing runInFiber() call bounds this wait to the test deadline.
+        while ($client->isConnected()) {
+            await(sleep(0.01));
+        }
     }
 
     /** @param callable(): void $test */
