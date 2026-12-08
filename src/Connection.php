@@ -80,6 +80,7 @@ final class Connection implements EventEmitterInterface
 
             while (($frame = $this->reader->consumeFrame($this->readBuffer)) !== null) {
                 $frameInAwaitList = false;
+                $channelCloseRejections = [];
                 foreach ($this->awaitList as $index => $frameHandler) {
                     try {
                         if ($frameHandler['filter']($frame)) {
@@ -89,7 +90,13 @@ final class Connection implements EventEmitterInterface
                         }
                     } catch (Throwable $exception) {
                         unset($this->awaitList[$index]);
-                        $frameHandler['promise']->reject($exception);
+                        // Close the channel before rejection resumes waiting RPC callers.
+                        if ($frame instanceof MethodChannelCloseFrame) {
+                            $channelCloseRejections[] = ['promise' => $frameHandler['promise'], 'exception' => $exception];
+                        } else {
+                            $frameHandler['promise']->reject($exception);
+                        }
+
                         $frameInAwaitList = true;
                     }
                 }
@@ -111,6 +118,10 @@ final class Connection implements EventEmitterInterface
                     $this->channels->get($frame->channel)->onFrameReceived($frame);
                 } catch (Throwable $error) {
                     $this->emit('error', [$error]);
+                } finally {
+                    foreach ($channelCloseRejections as $rejection) {
+                        $rejection['promise']->reject($rejection['exception']);
+                    }
                 }
             }
         });

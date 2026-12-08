@@ -39,8 +39,5 @@ parameters:
 			path: test/ClientTest.php
 			count: 1
 		-
-			identifier: staticMethod.alreadyNarrowedType
-			path: test/ConnectionTest.php
-		-
 			message: '#^Parameter \#\d+ \$.+ of (?:method [^ ]+\(\)|function [^ ]+|class [^ ]+ constructor) expects (?:(.+), \1\|null|Bunny\\Protocol\\Buffer\|string, (?:Bunny\\Protocol\\Buffer|string)\|null|int, int<0, max>\|null|int, int<min, -1>\|int<1, max>\|null|DateTimeInterface, DateTime\|null) given\.$#'
 			path: src/**
