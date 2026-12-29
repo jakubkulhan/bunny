@@ -143,13 +143,14 @@ class ProtocolWriter
     /**
      * Appends AMQP table to buffer.
      *
-     * @param array<string,mixed> $table
+     * @param array<int|string,mixed> $table
      */
     public function appendTable(array $table, Buffer $originalBuffer): void
     {
         $buffer = new Buffer();
 
         foreach ($table as $k => $v) {
+            $k = (string) $k; // PHP casts numeric string keys to int
             $buffer->appendUint8(strlen($k));
             $buffer->append($k);
             $this->appendFieldValue($v, $buffer);
