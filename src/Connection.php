@@ -1509,7 +1509,8 @@ final class Connection implements EventEmitterInterface
      */
     public function publish(int $channel, string $body, array $headers = [], string $exchange = '', string $routingKey = '', bool $mandatory = false, bool $immediate = false): bool
     {
-        $buffer = $this->writeBuffer;
+        // Encoding the headers may throw, nothing must be left in the write buffer then.
+        $buffer = new Buffer();
         $ck = serialize([$channel, $headers, $exchange, $routingKey, $mandatory, $immediate]);
         $c = $this->cache[$ck] ?? null;
         $flags = $off0 = $len0 = $off1 = $len1 = 0;
@@ -1718,6 +1719,9 @@ final class Connection implements EventEmitterInterface
                 unset($this->cache[key($this->cache)]);
             }
         }
+
+        $this->writeBuffer->append($buffer);
+        $buffer = $this->writeBuffer;
 
         for ($payloadMax = ($this->frameMax)() - 8 /* frame preface and frame end */, $i = 0, $l = strlen($body); $i < $l; $i += $payloadMax) {
             $payloadSize = $l - $i;

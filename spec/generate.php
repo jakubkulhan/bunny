@@ -777,7 +777,13 @@ foreach ($spec->classes as $class) {
 
             $indent = "";
             if ($static) {
-                $connectionContent .= "        \$buffer = \$this->writeBuffer;\n";
+                if ($class->id === 60 && $method->id === 40) {
+                    $connectionContent .= "        // Encoding the headers may throw, nothing must be left in the write buffer then.\n";
+                    $connectionContent .= "        \$buffer = new Buffer();\n";
+                } else {
+                    $connectionContent .= "        \$buffer = \$this->writeBuffer;\n";
+                }
+
                 if ($class->id === 60 && $method->id === 40) {
                     $connectionContent .= "        \$ck = serialize([\$channel, \$headers, \$exchange, \$routingKey, \$mandatory, \$immediate]);\n";
                     $connectionContent .= "        \$c = \$this->cache[\$ck] ?? null;\n";
@@ -917,6 +923,8 @@ foreach ($spec->classes as $class) {
                     $connectionContent .= "                unset(\$this->cache[key(\$this->cache)]);\n";
                     $connectionContent .= "            }\n";
                     $connectionContent .= "        }\n\n";
+                    $connectionContent .= "        \$this->writeBuffer->append(\$buffer);\n";
+                    $connectionContent .= "        \$buffer = \$this->writeBuffer;\n\n";
                 }
 
                 $connectionContent .= "        for (\$payloadMax = (\$this->frameMax)() - 8 /* frame preface and frame end */, \$i = 0, \$l = strlen(\$body); \$i < \$l; \$i += \$payloadMax) {\n";
