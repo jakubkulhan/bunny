@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Bunny\Test;
 
+use ArrayObject;
 use Bunny\Channels;
 use Bunny\ClientInterface;
 use Bunny\Configuration;
@@ -335,6 +336,41 @@ final class ConnectionTest extends TestCase
 
         $heartbeatFrame = "\x08\x00\x00\x00\x00\x00\x00\xCE";
         self::assertStringNotContainsString($heartbeatFrame, $socketConnection->getWrittenData());
+    }
+
+    /**
+     * @param array<string, mixed> $headers
+     */
+    #[DataProvider('provideFailedPublishLeavesNothingInTheWriteBuffer')]
+    public function testFailedPublishLeavesNothingInTheWriteBuffer(array $headers): void
+    {
+        $socketConnection = new MockConnectionInterface();
+        $connection = $this->createConnection($socketConnection);
+
+        $thrown = null;
+        try {
+            $connection->publish(1, 'lost', $headers);
+        } catch (Throwable $thrown) {
+            // Asserted below.
+        }
+
+        self::assertNotNull($thrown);
+
+        $connection->publish(1, 'hi');
+
+        $expected = new MockConnectionInterface();
+        $this->createConnection($expected)->publish(1, 'hi');
+        self::assertSame($expected->getWrittenData(), $socketConnection->getWrittenData());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function provideFailedPublishLeavesNothingInTheWriteBuffer(): iterable
+    {
+        yield 'integer timestamp' => [['timestamp' => 1735689600]];
+        yield 'integer correlation-id' => [['correlation-id' => 42]];
+        yield 'unsupported header value' => [['x-object' => new ArrayObject()]];
     }
 
     public function testHeartbeatTimerFiresExactlyOnceWhenStartedTwice(): void
