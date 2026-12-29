@@ -35,7 +35,6 @@ use function React\Async\async;
 use function React\Async\await;
 use function array_key_exists;
 use function array_splice;
-use function gettype;
 use function sprintf;
 
 /**
@@ -250,20 +249,67 @@ class Channel implements ChannelInterface
             );
         }
 
-        $response = $this->consumeImpl($queue, $consumerTag, $noLocal, $noAck, $exclusive, $nowait, $arguments);
-
-        if ($response instanceof MethodBasicConsumeOkFrame) {
-            $this->consumeConcurrency[$response->consumerTag] = $concurrency;
-            $this->consumeConcurrent[$response->consumerTag] = 0;
-            $this->deliverCallbacks[$response->consumerTag] = $callback;
-            $this->deliveryQueue[$response->consumerTag] = new SplQueue();
-
-            return $response;
+        if ($nowait) {
+            return $this->consumeNowait($callback, $queue, $consumerTag, $noLocal, $noAck, $exclusive, $arguments, $concurrency);
         }
 
-        throw new ChannelException(
-            'basic.consume unexpected response of type ' . gettype($response) . '.',
-        );
+        $response = $this->consumeImpl($queue, $consumerTag, $noLocal, $noAck, $exclusive, $nowait, $arguments);
+
+        $this->registerConsumer($response->consumerTag, $callback, $concurrency);
+
+        return $response;
+    }
+
+    /**
+     * The server does not confirm the consumer, so it has to be registered with the tag given by the caller.
+     *
+     * @param array<string,mixed> $arguments
+     * @param positive-int        $concurrency
+     */
+    private function consumeNowait(callable $callback, string $queue, string $consumerTag, bool $noLocal, bool $noAck, bool $exclusive, array $arguments, int $concurrency): MethodBasicConsumeOkFrame
+    {
+        if ($consumerTag === '') {
+            throw new ChannelException('basic.consume with nowait requires a consumer tag, the server does not report the one it generates.');
+        }
+
+        if (array_key_exists($consumerTag, $this->deliverCallbacks)) {
+            throw new ChannelException(sprintf('Consumer tag "%s" is already in use on this channel.', $consumerTag));
+        }
+
+        $connection = $this->getClient();
+
+        // Messages may arrive before the write buffer has been drained.
+        $this->registerConsumer($consumerTag, $callback, $concurrency);
+
+        try {
+            $connection->consume($this->channelId, $queue, $consumerTag, $noLocal, $noAck, $exclusive, true, $arguments);
+        } catch (Throwable $exception) {
+            $this->unregisterConsumer($consumerTag);
+
+            throw $exception;
+        }
+
+        $frame = new MethodBasicConsumeOkFrame();
+        $frame->channel = $this->channelId;
+        $frame->consumerTag = $consumerTag;
+
+        return $frame;
+    }
+
+    private function registerConsumer(string $consumerTag, callable $callback, int $concurrency): void
+    {
+        $this->consumeConcurrency[$consumerTag] = $concurrency;
+        $this->consumeConcurrent[$consumerTag] = 0;
+        $this->deliverCallbacks[$consumerTag] = $callback;
+        $this->deliveryQueue[$consumerTag] = new SplQueue();
+    }
+
+    private function unregisterConsumer(string $consumerTag): void
+    {
+        unset($this->consumeConcurrency[$consumerTag]);
+        unset($this->consumeConcurrent[$consumerTag]);
+        unset($this->deliverCallbacks[$consumerTag]);
+        unset($this->deliveryQueue[$consumerTag]);
     }
 
     /**
@@ -365,10 +411,7 @@ class Channel implements ChannelInterface
     public function cancel(string $consumerTag, bool $nowait = false): bool|MethodBasicCancelOkFrame
     {
         $response = $this->cancelImpl($consumerTag, $nowait);
-        unset($this->consumeConcurrency[$consumerTag]);
-        unset($this->consumeConcurrent[$consumerTag]);
-        unset($this->deliverCallbacks[$consumerTag]);
-        unset($this->deliveryQueue[$consumerTag]);
+        $this->unregisterConsumer($consumerTag);
 
         return $response;
     }
