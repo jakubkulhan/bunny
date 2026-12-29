@@ -24,6 +24,11 @@ final class MockConnectionInterface implements ConnectionInterface {
         $this->fullBuffer = $fullBuffer;
     }
 
+    public function setFullBuffer(bool $fullBuffer): void
+    {
+        $this->fullBuffer = $fullBuffer;
+    }
+
     /**
      * @return string
      */
