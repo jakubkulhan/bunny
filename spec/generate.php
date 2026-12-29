@@ -837,7 +837,13 @@ foreach ($spec->classes as $class) {
                     ] as $flag => $property
                 ) {
                     [$propertyName, $staticSize, $dynamicSize] = $property;
-                    $connectionContent .= $indent."        if (\$" . lcfirst(dashedToCamel($propertyName)) . " = \$headers['$propertyName'] ?? null) {\n";
+                    if ($propertyName === 'delivery-mode') {
+                        // 0 is not a valid delivery mode, the server closes the channel for it.
+                        $connectionContent .= $indent."        if (\$deliveryMode = \$headers['delivery-mode'] ?? null) {\n";
+                    } else {
+                        $connectionContent .= $indent."        if ((\$" . lcfirst(dashedToCamel($propertyName)) . " = \$headers['$propertyName'] ?? '') !== '') {\n";
+                    }
+
                     $connectionContent .= $indent."            \$flags |= $flag;\n";
                     if ($staticSize) {
                         $connectionContent .= $indent."            \$s += $staticSize;\n";
