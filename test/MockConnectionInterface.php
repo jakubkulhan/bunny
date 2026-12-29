@@ -84,7 +84,7 @@ final class MockConnectionInterface implements ConnectionInterface {
      */
     public function isWritable()
     {
-        return true;
+        return !$this->closed;
     }
 
     /**

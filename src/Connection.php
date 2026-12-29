@@ -71,6 +71,11 @@ final class Connection implements EventEmitterInterface
         $this->connection->on('close', function (): void {
             if ($this->client->canDisconnect()) {
                 $this->client->disconnect(0, 'Connection lost', ClientInterface::RAW_CONNECTION_INACTIVE);
+            } else {
+                // The client is on its way out already, but channel.close-ok will not arrive any more.
+                foreach ($this->channels->all() as $channel) {
+                    $channel->close(0, 'Connection lost', ClientInterface::RAW_CONNECTION_INACTIVE);
+                }
             }
 
             $this->rejectAwaited(new ClientException('Connection lost.'));
@@ -118,14 +123,23 @@ final class Connection implements EventEmitterInterface
 
     public function disconnect(int $code, string $reason, bool $connectionStatus = ClientInterface::RAW_CONNECTION_ACTIVE): void
     {
-        if ($connectionStatus === ClientInterface::RAW_CONNECTION_ACTIVE) {
-            $this->connectionClose($code, 0, 0, $reason);
+        $error = null;
+        if ($connectionStatus === ClientInterface::RAW_CONNECTION_ACTIVE && $this->connection->isWritable()) {
+            try {
+                $this->connectionClose($code, 0, 0, $reason);
+            } catch (Throwable $error) {
+                // Clean up first.
+            }
         }
 
         $this->connection->close();
 
         if ($this->heartbeatTimer !== null) {
             Loop::cancelTimer($this->heartbeatTimer);
+        }
+
+        if ($error !== null) {
+            throw $error;
         }
     }
 

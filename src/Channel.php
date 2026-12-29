@@ -215,14 +215,14 @@ class Channel implements ChannelInterface
             throw new ChannelException(sprintf('Trying to close already closed channel #%d.', $this->channelId));
         }
 
-        if ($this->state === ChannelState::Closing) {
-            await($this->closePromise);
+        if ($connectionStatus === ClientInterface::RAW_CONNECTION_INACTIVE) {
+            $this->onClose();
 
             return;
         }
 
-        if ($connectionStatus === ClientInterface::RAW_CONNECTION_INACTIVE) {
-            $this->onClose();
+        if ($this->state === ChannelState::Closing) {
+            await($this->closePromise);
 
             return;
         }

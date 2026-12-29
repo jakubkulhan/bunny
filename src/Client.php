@@ -296,14 +296,20 @@ class Client implements ClientInterface, EventEmitterInterface
 
         $this->emit('close');
 
-        $promises = [];
-        foreach ($this->channels->all() as $channelId => $channel) {
-            $promises[] = async(static fn () => $channel->close($replyCode, $replyText, $connectionStatus))();
+        try {
+            $promises = [];
+            foreach ($this->channels->all() as $channelId => $channel) {
+                $promises[] = async(static fn () => $channel->close($replyCode, $replyText, $connectionStatus))();
+            }
+
+            await(all($promises));
+
+            $this->connection->disconnect($replyCode, $replyText, $connectionStatus);
+        } catch (Throwable $exception) {
+            $this->state = ClientState::NotConnected;
+
+            throw $exception;
         }
-
-        await(all($promises));
-
-        $this->connection->disconnect($replyCode, $replyText, $connectionStatus);
 
         $this->state = ClientState::NotConnected;
     }
