@@ -28,6 +28,7 @@ use Bunny\Test\Library\ClientFactory;
 use Bunny\Test\Library\Environment;
 use Bunny\Test\Library\Paths;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use React\ChildProcess\Process;
 use React\EventLoop\Loop;
@@ -41,6 +42,7 @@ use function React\Async\async;
 use function React\Async\await;
 use function React\Promise\Stream\buffer;
 use function React\Promise\Timer\sleep;
+use function React\Promise\Timer\timeout;
 use function React\Promise\all;
 use function React\Promise\reject;
 use function React\Promise\resolve;
@@ -389,6 +391,102 @@ final class ClientTest extends TestCase
                 $client->disconnect();
             }
         }
+    }
+
+    #[DataProvider('provideConnectionLostWhileClosingChannel')]
+    public function testConnectionLostWhileClosingChannel(bool $closeChannel, bool $disconnect): void
+    {
+        $socketConnection = new MockConnectionInterface();
+        $connector = $this->createMock(ConnectorInterface::class);
+        $connector
+            ->method('connect')
+            ->willReturn(resolve($socketConnection));
+
+        $start = new MethodConnectionStartFrame();
+        $start->mechanisms = 'AMQPLAIN';
+
+        $tune = new MethodConnectionTuneFrame();
+        $tune->frameMax = Constants::FRAME_MIN_SIZE;
+        $tune->channelMax = 2047;
+
+        $channelOpenOk = new MethodChannelOpenOkFrame();
+        $channelOpenOk->channel = 1;
+
+        $protocolWriter = new ProtocolWriter();
+        foreach ([$start, $tune, new MethodConnectionOpenOkFrame(), $channelOpenOk] as $serverFrame) {
+            Loop::futureTick(static function () use ($protocolWriter, $serverFrame, $socketConnection): void {
+                $buffer = new Buffer();
+                $protocolWriter->appendFrame($serverFrame, $buffer);
+                $socketConnection->emit('data', [$buffer->consume($buffer->getLength())]);
+            });
+        }
+
+        $client = new Client(new Configuration(heartbeat: 0, connector: $connector));
+        $channel = $client->channel();
+
+        $promises = [];
+        if ($closeChannel) {
+            $promises[] = async(static fn () => $channel->close())();
+        }
+
+        if ($disconnect) {
+            $promises[] = async(static fn () => $client->disconnect())();
+        }
+
+        // The server never answers channel.close.
+        $socketConnection->close();
+
+        await(timeout(all($promises), 1));
+        self::assertFalse($client->isConnected());
+    }
+
+    public function testConnectionLostWhileClosingConnection(): void
+    {
+        $socketConnection = new MockConnectionInterface();
+        $connector = $this->createMock(ConnectorInterface::class);
+        $connector
+            ->method('connect')
+            ->willReturn(resolve($socketConnection));
+
+        $start = new MethodConnectionStartFrame();
+        $start->mechanisms = 'AMQPLAIN';
+
+        $tune = new MethodConnectionTuneFrame();
+        $tune->frameMax = Constants::FRAME_MIN_SIZE;
+        $tune->channelMax = 2047;
+
+        $protocolWriter = new ProtocolWriter();
+        foreach ([$start, $tune, new MethodConnectionOpenOkFrame()] as $serverFrame) {
+            Loop::futureTick(static function () use ($protocolWriter, $serverFrame, $socketConnection): void {
+                $buffer = new Buffer();
+                $protocolWriter->appendFrame($serverFrame, $buffer);
+                $socketConnection->emit('data', [$buffer->consume($buffer->getLength())]);
+            });
+        }
+
+        $client = new Client(new Configuration(heartbeat: 0, connector: $connector));
+        $client->connect();
+
+        $error = null;
+        async(static fn () => $client->disconnect())()->catch(static function (Throwable $thrown) use (&$error): void {
+            $error = $thrown;
+        });
+
+        // The server never answers connection.close.
+        $socketConnection->close();
+
+        self::assertInstanceOf(ClientException::class, $error);
+        self::assertFalse($client->isConnected());
+    }
+
+    /**
+     * @return iterable<string, array{bool, bool}>
+     */
+    public static function provideConnectionLostWhileClosingChannel(): iterable
+    {
+        yield 'closing the channel' => [true, false];
+        yield 'disconnecting' => [false, true];
+        yield 'both' => [true, true];
     }
 
     public function testOpenMultipleChannelAsync(): void
