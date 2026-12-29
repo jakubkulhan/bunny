@@ -11,6 +11,7 @@ use Bunny\Protocol\ContentBodyFrame;
 use Bunny\Protocol\ContentHeaderFrame;
 use Bunny\Protocol\HeartbeatFrame;
 use Bunny\Protocol\MethodChannelCloseFrame;
+use Bunny\Protocol\MethodChannelCloseOkFrame;
 use Bunny\Protocol\MethodConnectionCloseFrame;
 use Bunny\Protocol\MethodFrame;
 use Bunny\Protocol\ProtocolReader;
@@ -102,6 +103,14 @@ final class Connection implements EventEmitterInterface
                     if ($frame->channel === 0) {
                         $this->onFrameReceived($frame);
                         continue;
+                    }
+
+                    // A waiting call has already answered it.
+                    if ($frame instanceof MethodChannelCloseFrame && !$frameInAwaitList) {
+                        $closeOk = new MethodChannelCloseOkFrame();
+                        $closeOk->channel = $frame->channel;
+                        $this->writer->appendFrame($closeOk, $this->writeBuffer);
+                        $this->flushWriteBuffer(awaitDrain: false);
                     }
 
                     if (!$this->channels->has($frame->channel)) {
