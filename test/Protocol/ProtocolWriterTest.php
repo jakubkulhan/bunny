@@ -6,6 +6,7 @@ namespace Bunny\Test\Protocol;
 
 use Bunny\Constants;
 use Bunny\Protocol\Buffer;
+use Bunny\Protocol\ProtocolReader;
 use Bunny\Protocol\ProtocolWriter;
 use DateTime;
 use DateTimeImmutable;
@@ -38,6 +39,17 @@ final class ProtocolWriterTest extends TestCase
         $buffer->expects($this->once())->method('appendUint64')->with($date->getTimestamp());
 
         $protocolWriter->appendFieldValue($date, $buffer);
+    }
+
+    public function testAppendTableCanHandleNumericNames(): void
+    {
+        $table = ['7' => 'a', 'nested' => ['404' => 'b']];
+
+        $buffer = new Buffer();
+        (new ProtocolWriter())->appendTable($table, $buffer);
+
+        self::assertSame("\0\0\0\x1e\x017S\0\0\0\x01a\x06nestedF\0\0\0\x0a\x03404S\0\0\0\x01b", $buffer->read($buffer->getLength()));
+        self::assertSame($table, (new ProtocolReader())->consumeTable($buffer));
     }
 
     #[DataProvider('providerAppendFieldValueCanHandleInt64')]
