@@ -86,6 +86,11 @@ final class Connection implements EventEmitterInterface
                             unset($this->awaitList[$index]);
                             $frameHandler['promise']->resolve($frame);
                             $frameInAwaitList = true;
+
+                            // A response answers a single request, the next one is for the next waiter.
+                            if (!$frame instanceof MethodChannelCloseFrame) {
+                                break;
+                            }
                         }
                     } catch (Throwable $exception) {
                         unset($this->awaitList[$index]);
