@@ -302,6 +302,11 @@ $connectionContent .= "                        if (\$frameHandler['filter'](\$fr
 $connectionContent .= "                            unset(\$this->awaitList[\$index]);\n";
 $connectionContent .= "                            \$frameHandler['promise']->resolve(\$frame);\n";
 $connectionContent .= "                            \$frameInAwaitList = true;\n";
+$connectionContent .= "\n";
+$connectionContent .= "                            // A response answers a single request, the next one is for the next waiter.\n";
+$connectionContent .= "                            if (!\$frame instanceof MethodChannelCloseFrame) {\n";
+$connectionContent .= "                                break;\n";
+$connectionContent .= "                            }\n";
 $connectionContent .= "                        }\n";
 $connectionContent .= "                    } catch (Throwable \$exception) {\n";
 $connectionContent .= "                        unset(\$this->awaitList[\$index]);\n";
