@@ -11,8 +11,7 @@ use Bunny\Message;
 use React\EventLoop\Loop;
 use function React\Async\async;
 use function React\Async\await;
-use function React\Promise\Timer\sleep;
-use function React\Promise\race;
+use function React\Promise\Timer\timeout;
 
 final class Async
 {
@@ -45,8 +44,7 @@ final class Async
         bool $immediate = false,
         float $timeout = self::TIMEOUT,
     ): int|bool {
-        $promises = [];
-        $result = $promises[] = async(function (
+        $result = async(function (
             PublishMessage $message,
         ): int|bool {
             $channel = $this->client->channel();
@@ -68,11 +66,8 @@ final class Async
                 $immediate,
             ),
         );
-        $promises[] = sleep($timeout);
 
-        await(race($promises));
-
-        return await($result);
+        return await(timeout($result, $timeout));
     }
 
     /**
@@ -83,8 +78,7 @@ final class Async
         bool $noAck = false,
         float $timeout = self::TIMEOUT,
     ): Message|null {
-        $promises = [];
-        $result = $promises[] = async(function (
+        $result = async(function (
             string $queue,
             bool $noAck,
         ): Message|null {
@@ -98,11 +92,8 @@ final class Async
             $queue,
             $noAck,
         );
-        $promises[] = sleep($timeout);
 
-        await(race($promises));
-
-        return await($result);
+        return await(timeout($result, $timeout));
     }
 
     /**
