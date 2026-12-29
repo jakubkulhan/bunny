@@ -350,13 +350,22 @@ class Channel implements ChannelInterface
      */
     public function publish(string $body, array $headers = [], string $exchange = '', string $routingKey = '', bool $mandatory = false, bool $immediate = false): bool|int
     {
-        $response = $this->publishImpl($body, $headers, $exchange, $routingKey, $mandatory, $immediate);
-
-        if ($this->mode === ChannelMode::Confirm) {
-            return ++$this->deliveryTag;
+        if ($this->mode !== ChannelMode::Confirm) {
+            return $this->publishImpl($body, $headers, $exchange, $routingKey, $mandatory, $immediate);
         }
 
-        return $response;
+        // Publishing may wait for the write buffer to drain, messages published meanwhile must not get this tag.
+        $deliveryTag = ++$this->deliveryTag;
+
+        try {
+            $this->publishImpl($body, $headers, $exchange, $routingKey, $mandatory, $immediate);
+        } catch (Throwable $exception) {
+            $this->deliveryTag--;
+
+            throw $exception;
+        }
+
+        return $deliveryTag;
     }
 
     /**
