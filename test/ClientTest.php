@@ -512,6 +512,61 @@ final class ClientTest extends TestCase
         self::assertFalse($client->isConnected());
     }
 
+    public function testPublishSendsFalsyPropertiesAsProperties(): void
+    {
+        $client = ClientFactory::createClient();
+        $channel = $client->channel();
+        $queue = $channel->queueDeclare(exclusive: true)->queue;
+
+        $properties = [
+            'content-type' => '0',
+            'content-encoding' => '0',
+            'priority' => 0,
+            'correlation-id' => '0',
+            'reply-to' => '0',
+            'message-id' => '0',
+            'type' => '0',
+            'app-id' => '0',
+        ];
+
+        self::assertInstanceOf(Channel::class, $channel);
+        $connection = (new ReflectionProperty($client, 'connection'))->getValue($client);
+        $channel->publish('hi', $properties, routingKey: $queue);
+        $connection->get($channel->getChannelId(), $queue, true);
+        $headerFrame = $connection->awaitContentHeader($channel->getChannelId());
+        $connection->awaitContentBody($channel->getChannelId());
+
+        self::assertSame([], $headerFrame->headers);
+        self::assertEquals($properties, $headerFrame->toArray());
+
+        $client->disconnect();
+    }
+
+    public function testPublishWithZeroDeliveryModeIsAccepted(): void
+    {
+        $client = ClientFactory::createClient();
+        $channel = $client->channel();
+        $queue = $channel->queueDeclare(exclusive: true)->queue;
+
+        $channel->publish('hi', ['delivery-mode' => 0], routingKey: $queue);
+        self::assertSame('hi', $channel->get($queue, noAck: true)?->content);
+
+        $client->disconnect();
+    }
+
+    public function testPublishHonoursZeroExpiration(): void
+    {
+        $client = ClientFactory::createClient();
+        $channel = $client->channel();
+        $queue = $channel->queueDeclare(exclusive: true)->queue;
+
+        // An expiration of "0" drops the message, unless it can be delivered to a consumer immediately.
+        $channel->publish('hi', ['expiration' => '0'], routingKey: $queue);
+        self::assertNull($channel->get($queue, noAck: true));
+
+        $client->disconnect();
+    }
+
     public function testReturn(): void
     {
         $client = ClientFactory::createClient();

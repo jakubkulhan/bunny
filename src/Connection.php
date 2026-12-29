@@ -1532,14 +1532,14 @@ final class Connection implements EventEmitterInterface
             $buffer->appendUint8(206);
             $s = 14;
 
-            if ($contentType = $headers['content-type'] ?? null) {
+            if (($contentType = $headers['content-type'] ?? '') !== '') {
                 $flags |= 32768;
                 $s += 1;
                 $s += $contentTypeLength = strlen($contentType);
                 unset($headers['content-type']);
             }
 
-            if ($contentEncoding = $headers['content-encoding'] ?? null) {
+            if (($contentEncoding = $headers['content-encoding'] ?? '') !== '') {
                 $flags |= 16384;
                 $s += 1;
                 $s += $contentEncodingLength = strlen($contentEncoding);
@@ -1552,68 +1552,68 @@ final class Connection implements EventEmitterInterface
                 unset($headers['delivery-mode']);
             }
 
-            if ($priority = $headers['priority'] ?? null) {
+            if (($priority = $headers['priority'] ?? '') !== '') {
                 $flags |= 2048;
                 $s += 1;
                 unset($headers['priority']);
             }
 
-            if ($correlationId = $headers['correlation-id'] ?? null) {
+            if (($correlationId = $headers['correlation-id'] ?? '') !== '') {
                 $flags |= 1024;
                 $s += 1;
                 $s += $correlationIdLength = strlen($correlationId);
                 unset($headers['correlation-id']);
             }
 
-            if ($replyTo = $headers['reply-to'] ?? null) {
+            if (($replyTo = $headers['reply-to'] ?? '') !== '') {
                 $flags |= 512;
                 $s += 1;
                 $s += $replyToLength = strlen($replyTo);
                 unset($headers['reply-to']);
             }
 
-            if ($expiration = $headers['expiration'] ?? null) {
+            if (($expiration = $headers['expiration'] ?? '') !== '') {
                 $flags |= 256;
                 $s += 1;
                 $s += $expirationLength = strlen($expiration);
                 unset($headers['expiration']);
             }
 
-            if ($messageId = $headers['message-id'] ?? null) {
+            if (($messageId = $headers['message-id'] ?? '') !== '') {
                 $flags |= 128;
                 $s += 1;
                 $s += $messageIdLength = strlen($messageId);
                 unset($headers['message-id']);
             }
 
-            if ($timestamp = $headers['timestamp'] ?? null) {
+            if (($timestamp = $headers['timestamp'] ?? '') !== '') {
                 $flags |= 64;
                 $s += 8;
                 unset($headers['timestamp']);
             }
 
-            if ($type = $headers['type'] ?? null) {
+            if (($type = $headers['type'] ?? '') !== '') {
                 $flags |= 32;
                 $s += 1;
                 $s += $typeLength = strlen($type);
                 unset($headers['type']);
             }
 
-            if ($userId = $headers['user-id'] ?? null) {
+            if (($userId = $headers['user-id'] ?? '') !== '') {
                 $flags |= 16;
                 $s += 1;
                 $s += $userIdLength = strlen($userId);
                 unset($headers['user-id']);
             }
 
-            if ($appId = $headers['app-id'] ?? null) {
+            if (($appId = $headers['app-id'] ?? '') !== '') {
                 $flags |= 8;
                 $s += 1;
                 $s += $appIdLength = strlen($appId);
                 unset($headers['app-id']);
             }
 
-            if ($clusterId = $headers['cluster-id'] ?? null) {
+            if (($clusterId = $headers['cluster-id'] ?? '') !== '') {
                 $flags |= 4;
                 $s += 1;
                 $s += $clusterIdLength = strlen($clusterId);
