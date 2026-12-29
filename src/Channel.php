@@ -666,7 +666,13 @@ class Channel implements ChannelInterface
         $message = $this->deliveryQueue[$consumerTag]->dequeue();
         $callback = $this->deliverCallbacks[$consumerTag];
 
-        $outcome = $callback($message, $this, $this->client);
+        try {
+            $outcome = $callback($message, $this, $this->client);
+        } catch (Throwable $exception) {
+            // Report it, but keep on delivering messages.
+            $outcome = null;
+            $this->emit('error', [$exception]);
+        }
 
         /**
          * Handle channel close getting called while handling a message.
@@ -678,7 +684,11 @@ class Channel implements ChannelInterface
         }
 
         if (!($outcome instanceof PromiseInterface)) {
-            $this->consumeConcurrent[$consumerTag]--;
+            // The callback may have cancelled the consumer.
+            if (array_key_exists($consumerTag, $this->consumeConcurrent)) {
+                $this->consumeConcurrent[$consumerTag]--;
+            }
+
             $this->deliveryTick($consumerTag);
 
             return;
